@@ -1,0 +1,15 @@
+  ok    pi      frozen: since 2026-11-25T17:04:01Z: 4 unit(s) masked until the next boot, eeye, hellion stopped
+  ok    pi      package system: nothing of apt or unattended-upgrade runs
+  ok    pi      apt timers: not active
+  ok    pi      temperature: 50.1 °C
+  ok    pi      throttling: none since boot
+  ok    pi      governor: performance
+  ok    pi      memory: 7576 MB free
+  ok    pi      /dev/shm: 3968 MB free
+  ok    pi      disk (home): 16780 MB free
+  ok    pi      other load: no process of another's above 20 % of a core
+  ok    pi      service eeye: inactive
+  ok    pi      service hellion: inactive
+  ok    pi      real time: reachable by file capabilities (cap_ipc_lock,cap_sys_nice=ep); a manifest's [Schedule] decides who gets it
+  ok    pi      release: v0.1.6 (bc691d7)
+preflight (measure): 14 ok, 0 warn, 0 FAIL

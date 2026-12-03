@@ -1,0 +1,631 @@
+{
+  "systems": [
+    {
+      "name": "null",
+      "title": "the harness alone: a pointer handed over in one thread, nothing sent",
+      "kind": "single",
+      "node": [
+        "{bin}/null_pair"
+      ],
+      "notes": "Not a system: the floor. What its row shows is the cost of the two clock readings and, under \"intended\", the schedule's own lateness. One process, so no subscriber count above 1, no start-up, and its CPU is the publisher loop's.",
+      "graph_why": "not a system"
+    },
+    {
+      "name": "hangar",
+      "title": "hangar, lib/hg: a topic with a 16-slot ring in shared memory, the reader woken by one futex",
+      "node": [
+        "{bin}/hangar_pair"
+      ],
+      "env": {
+        "HANGAR_TOPIC_DIR": "{rundir}"
+      },
+      "notes": "The message is copied into the ring and out of it. A reader that falls 16 messages behind loses the oldest (counted as lost): the writer never waits. The bare transport: no wiring, no references, no staleness. A vehicle's modules do more (`hangar-module`); this row is what stands beside the other systems' transports, which do none of it either.",
+      "graph": [
+        "{bin}/hangar_graph"
+      ]
+    },
+    {
+      "name": "hangar-inplace",
+      "title": "hangar, lib/hg, in place: the publisher fills a loaned slot, the reader is handed a view of it",
+      "node": [
+        "{bin}/hangar_pair"
+      ],
+      "args": [
+        "--in-place"
+      ],
+      "env": {
+        "HANGAR_TOPIC_DIR": "{rundir}"
+      },
+      "notes": "Nothing is copied. The view is checked after the harness has read it; one the writer overwrote meanwhile is dropped and counted (discarded, and then lost).",
+      "graph": [
+        "{bin}/hangar_graph"
+      ]
+    },
+    {
+      "name": "hangar-module",
+      "title": "hangar as a vehicle's module runs it: wired, the topic's rate declared, the references its manifest calls for",
+      "node": [
+        "{bin}/hangar_pair"
+      ],
+      "graph": [
+        "{bin}/hangar_graph"
+      ],
+      "args": [
+        "--wired"
+      ],
+      "env": {
+        "HANGAR_TOPIC_DIR": "{rundir}"
+      },
+      "notes": "WHAT A VEHICLE RUNS. The same transport as `hangar`, with what the library does for a module under the manager and the bare transport leaves out: the process has a wiring (written by itself here, as the manager would hand it) and calls hg_init; every read says whether its topic is stale against its declared rate; every publish records a reference to the message last read from each topic its manifest names as Inputs, and whether any was stale. In a pair the topic has no Inputs, as most of a vehicle's sensor topics have none; in the graph the Inputs are the profile's (two of sixteen topics). The difference from `hangar` is what that costs."
+    },
+    {
+      "name": "hangar-module-refs4",
+      "title": "the same, every message carrying four references: the most lib/hg records",
+      "node": [
+        "{bin}/hangar_pair"
+      ],
+      "graph": [
+        "{bin}/hangar_graph"
+      ],
+      "args": [
+        "--wired",
+        "--refs",
+        "4"
+      ],
+      "env": {
+        "HANGAR_TOPIC_DIR": "{rundir}"
+      },
+      "notes": "The upper bound of hangar's provenance work, not what the vehicle's profile asks for: every publication declares four Inputs (in the graph, the first four subscriptions of its module; fewer where a module has fewer) and every message carries four references, recorded at the publish and handed to the reader with the message. In a pair the publisher has read nothing, so the four are topics of its own, published once: the recording is in the row, the reading of four inputs is not. No other system here records what a message was computed from."
+    },
+    {
+      "name": "unix-seqpacket",
+      "title": "Unix domain sockets, SOCK_SEQPACKET: the kernel's own IPC, no middleware",
+      "node": [
+        "{base}/unix_pair"
+      ],
+      "env": {
+        "PAIR_DIR": "{rundir}"
+      },
+      "max_size": 131072,
+      "max_size_why": "a message must fit the socket's send buffer whole: 212992 B by default, and more needs privileges",
+      "install": "make pairs, or the baselines archive: --var base=<its bin directory>",
+      "notes": "The floor for anything that sends through the kernel. The reader sleeps in recv and is woken by the kernel: no polling. Two copies (user to kernel, kernel to user) and one system call a side. The publisher never waits: a subscriber whose buffer is full does not get the message, and a socket then drops the newest and keeps the old, where hangar's ring drops the oldest. The buffer's depth is the kernel's accounting of bytes (net.core.wmem_default), some hundreds of small messages, not 16. No helper, no discovery beyond a path, no type, no metadata.",
+      "graph": [
+        "{base}/unix_graph"
+      ]
+    },
+    {
+      "name": "unix-stream",
+      "title": "Unix domain sockets, SOCK_STREAM: the same for any size, the writer waiting for the reader",
+      "node": [
+        "{base}/unix_pair"
+      ],
+      "args": [
+        "--stream"
+      ],
+      "env": {
+        "PAIR_DIR": "{rundir}"
+      },
+      "install": "make pairs, or the baselines archive: --var base=<its bin directory>",
+      "notes": "What a megabyte through a socket is: a run of bytes, several send and receive calls a message, two copies. Another contract than the others': the publisher's send blocks while the reader's buffer is full, so nothing is ever lost and a slow reader slows the writer (it shows under \"intended\"). With several subscribers the publisher writes to each in turn. The reader has the message when it has collected all its bytes.",
+      "graph_why": "a stream's writer waits for its reader, and a module that waits for the slowest of its readers is not what a vehicle's module may be: the packet entry stands for the sockets"
+    },
+    {
+      "name": "ros2-fastdds",
+      "title": "ROS 2 Jazzy, Fast DDS as installed (ROS 2's default middleware)",
+      "node": [
+        "{ros}/ros2_pair_node"
+      ],
+      "env": {
+        "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+        "ROS_DOMAIN_ID": "77",
+        "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp"
+      },
+      "needs": [
+        "{ros_root}/lib/librmw_fastrtps_cpp.so"
+      ],
+      "sizes": [
+        32,
+        256,
+        4096,
+        65536,
+        1048576
+      ],
+      "sizes_why": "one fixed-size message type a size, so that a middleware may lend its samples",
+      "install": "source ROS 2 Jazzy and the ros2_pair workspace, then --var ros=<workspace>/install/ros2_pair/lib/ros2_pair --var ros_root=/opt/ros/jazzy (bench/pairs/README.md, \"ROS 2\")",
+      "notes": "As installed: on one host Fast DDS uses its shared-memory transport beside UDP; the message is serialised into it and deserialised out of it, inside the sample. No helper. A node as ROS 2 nodes are written: a SingleThreadedExecutor and a subscription callback, whose first statement is the harness's reading of the clock. Reliable, keep-last 16, volatile: every message while the reader keeps up, the writer not waiting, which is what hangar's ring read in order means. Discovery happens in the warm-up.",
+      "packages": [
+        "ros-jazzy-rclcpp",
+        "ros-jazzy-rmw-fastrtps-cpp",
+        "ros-jazzy-fastrtps"
+      ],
+      "graph": [
+        "{ros}/ros2_graph_node"
+      ],
+      "graph_sizes": [
+        16,
+        32,
+        64,
+        128,
+        256,
+        512,
+        4096,
+        65536,
+        1048576
+      ]
+    },
+    {
+      "name": "ros2-fastdds-loan",
+      "title": "ROS 2 Jazzy, Fast DDS with data sharing and loaned messages",
+      "node": [
+        "{ros}/ros2_pair_node"
+      ],
+      "args": [
+        "--loan"
+      ],
+      "env": {
+        "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+        "ROS_DOMAIN_ID": "77",
+        "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+        "FASTRTPS_DEFAULT_PROFILES_FILE": "{here}/ros2_pair/config/fastdds-datasharing.xml",
+        "RMW_FASTRTPS_USE_QOS_FROM_XML": "1",
+        "ROS_DISABLE_LOANED_MESSAGES": "0"
+      },
+      "config_files": [
+        "{here}/ros2_pair/config/fastdds-datasharing.xml"
+      ],
+      "needs": [
+        "{ros_root}/lib/librmw_fastrtps_cpp.so"
+      ],
+      "sizes": [
+        32,
+        256,
+        4096,
+        65536,
+        1048576
+      ],
+      "sizes_why": "one fixed-size message type a size, so that a middleware may lend its samples",
+      "install": "source ROS 2 Jazzy and the ros2_pair workspace, then --var ros=<workspace>/install/ros2_pair/lib/ros2_pair --var ros_root=/opt/ros/jazzy (bench/pairs/README.md, \"ROS 2\")",
+      "notes": "What Fast DDS's documentation gives for zero copy on one host: writer and reader share the writer's history in a file under /dev/shm, the publisher builds the message in a sample it borrows, and the subscription is handed that sample: no serialisation and no copy. The nearest thing in ROS 2 to hangar-inplace. The node says on its standard error whether the loan was granted (logs/). A node as ROS 2 nodes are written: a SingleThreadedExecutor and a subscription callback, whose first statement is the harness's reading of the clock. Reliable, keep-last 16, volatile: every message while the reader keeps up, the writer not waiting, which is what hangar's ring read in order means. Discovery happens in the warm-up. KNOWN TO FAIL WHERE READERS JOIN A WRITER THAT IS ALREADY PUBLISHING: with data sharing and a reliable writer, Fast DDS 2.14.7 can leave the writer's pool of samples (history depth plus extra_samples: 17 here) empty for good, and every publication after that fails (counted under \"Publications that failed\"; with or without loans). It happens in the graph cell in most runs, and not in a pair, where the subscribers are up before the publisher. bench/pairs/README.md, \"Fast DDS, data sharing and a reliable writer\", has the evidence and ros2_pair/repro-datasharing.sh the smallest case. A figure of this entry from a run with failed publications is not a latency of Fast DDS.",
+      "packages": [
+        "ros-jazzy-rclcpp",
+        "ros-jazzy-rmw-fastrtps-cpp",
+        "ros-jazzy-fastrtps"
+      ],
+      "graph": [
+        "{ros}/ros2_graph_node"
+      ],
+      "graph_sizes": [
+        16,
+        32,
+        64,
+        128,
+        256,
+        512,
+        4096,
+        65536,
+        1048576
+      ]
+    },
+    {
+      "name": "ros2-fastdds-loan-besteffort",
+      "title": "ROS 2 Jazzy, Fast DDS with data sharing and loaned messages, best effort",
+      "node": [
+        "{ros}/ros2_pair_node"
+      ],
+      "args": [
+        "--loan",
+        "--qos",
+        "latest"
+      ],
+      "env": {
+        "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+        "ROS_DOMAIN_ID": "77",
+        "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+        "FASTRTPS_DEFAULT_PROFILES_FILE": "{here}/ros2_pair/config/fastdds-datasharing.xml",
+        "RMW_FASTRTPS_USE_QOS_FROM_XML": "1",
+        "ROS_DISABLE_LOANED_MESSAGES": "0"
+      },
+      "config_files": [
+        "{here}/ros2_pair/config/fastdds-datasharing.xml"
+      ],
+      "needs": [
+        "{ros_root}/lib/librmw_fastrtps_cpp.so"
+      ],
+      "sizes": [
+        32,
+        256,
+        4096,
+        65536,
+        1048576
+      ],
+      "sizes_why": "one fixed-size message type a size, so that a middleware may lend its samples",
+      "install": "source ROS 2 Jazzy and the ros2_pair workspace, then --var ros=<workspace>/install/ros2_pair/lib/ros2_pair --var ros_root=/opt/ros/jazzy (bench/pairs/README.md, \"ROS 2\")",
+      "notes": "The same zero-copy path with ANOTHER CONTRACT: best effort, keep-last 1, where every other ROS 2 row here is reliable, keep-last 16. It is here because the reliable entry fails in the graph (its notes), and this one does not: of the two, it is the Fast DDS zero-copy configuration that runs a vehicle's graph. What it gives up: a reader that is not ready when a message comes does not get it, and nothing is kept for it. ROS 2 calls this the sensor-data way of subscribing, and it is what hg_latest means in hangar, not hg_next. A node as ROS 2 nodes are written: a SingleThreadedExecutor and a subscription callback, whose first statement is the harness's reading of the clock.",
+      "packages": [
+        "ros-jazzy-rclcpp",
+        "ros-jazzy-rmw-fastrtps-cpp",
+        "ros-jazzy-fastrtps"
+      ],
+      "graph": [
+        "{ros}/ros2_graph_node"
+      ],
+      "graph_sizes": [
+        16,
+        32,
+        64,
+        128,
+        256,
+        512,
+        4096,
+        65536,
+        1048576
+      ]
+    },
+    {
+      "name": "ros2-fastdds-waitset",
+      "title": "ROS 2 Jazzy, Fast DDS as installed, the subscriber without an executor",
+      "node": [
+        "{ros}/ros2_pair_node"
+      ],
+      "args": [
+        "--waitset"
+      ],
+      "env": {
+        "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+        "ROS_DOMAIN_ID": "77",
+        "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp"
+      },
+      "needs": [
+        "{ros_root}/lib/librmw_fastrtps_cpp.so"
+      ],
+      "sizes": [
+        32,
+        256,
+        4096,
+        65536,
+        1048576
+      ],
+      "sizes_why": "one fixed-size message type a size, so that a middleware may lend its samples",
+      "install": "source ROS 2 Jazzy and the ros2_pair workspace, then --var ros=<workspace>/install/ros2_pair/lib/ros2_pair --var ros_root=/opt/ros/jazzy (bench/pairs/README.md, \"ROS 2\")",
+      "notes": "Not how a ROS 2 node is usually written: the subscriber waits in an rclcpp::WaitSet and takes the message itself. Beside ros2-fastdds it shows what the executor costs and what the middleware costs. The sample ends when take() has returned the message.",
+      "packages": [
+        "ros-jazzy-rclcpp",
+        "ros-jazzy-rmw-fastrtps-cpp",
+        "ros-jazzy-fastrtps"
+      ],
+      "graph_why": "the graph's node is a ROS 2 node as they are written, with an executor: ros2-fastdds"
+    },
+    {
+      "name": "ros2-fastdds-composed",
+      "title": "ROS 2 Jazzy, publisher and subscription in ONE process (rclcpp intra-process)",
+      "node": [
+        "{ros}/ros2_pair_node"
+      ],
+      "kind": "single",
+      "args": [
+        "--intra"
+      ],
+      "env": {
+        "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+        "ROS_DOMAIN_ID": "77",
+        "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp"
+      },
+      "needs": [
+        "{ros_root}/lib/librmw_fastrtps_cpp.so"
+      ],
+      "sizes": [
+        32,
+        256,
+        4096,
+        65536,
+        1048576
+      ],
+      "sizes_why": "one fixed-size message type a size, so that a middleware may lend its samples",
+      "install": "source ROS 2 Jazzy and the ros2_pair workspace, then --var ros=<workspace>/install/ros2_pair/lib/ros2_pair --var ros_root=/opt/ros/jazzy (bench/pairs/README.md, \"ROS 2\")",
+      "notes": "NOT the comparison: every other row is two processes, as hangar's modules are, and here nothing leaves the process (a pointer is handed over inside rclcpp, and one failing node takes the other with it). Its own row because the question is asked. One process, so one subscriber and no start-up.",
+      "packages": [
+        "ros-jazzy-rclcpp",
+        "ros-jazzy-rmw-fastrtps-cpp",
+        "ros-jazzy-fastrtps"
+      ],
+      "graph_why": "one process is not a graph of processes"
+    },
+    {
+      "name": "ros2-cyclonedds",
+      "title": "ROS 2 Jazzy, Cyclone DDS as installed",
+      "node": [
+        "{ros}/ros2_pair_node"
+      ],
+      "env": {
+        "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+        "ROS_DOMAIN_ID": "77",
+        "RMW_IMPLEMENTATION": "rmw_cyclonedds_cpp"
+      },
+      "needs": [
+        "{ros_root}/lib/librmw_cyclonedds_cpp.so"
+      ],
+      "sizes": [
+        32,
+        256,
+        4096,
+        65536,
+        1048576
+      ],
+      "sizes_why": "one fixed-size message type a size, so that a middleware may lend its samples",
+      "install": "source ROS 2 Jazzy and the ros2_pair workspace, then --var ros=<workspace>/install/ros2_pair/lib/ros2_pair --var ros_root=/opt/ros/jazzy (bench/pairs/README.md, \"ROS 2\")",
+      "notes": "As installed: on one host through the loopback network stack (UDP), serialised and deserialised inside the sample. No helper. A node as ROS 2 nodes are written: a SingleThreadedExecutor and a subscription callback, whose first statement is the harness's reading of the clock. Reliable, keep-last 16, volatile: every message while the reader keeps up, the writer not waiting, which is what hangar's ring read in order means. Discovery happens in the warm-up.",
+      "packages": [
+        "ros-jazzy-rclcpp",
+        "ros-jazzy-rmw-cyclonedds-cpp",
+        "ros-jazzy-cyclonedds",
+        "ros-jazzy-iceoryx-posh"
+      ],
+      "graph": [
+        "{ros}/ros2_graph_node"
+      ],
+      "graph_sizes": [
+        16,
+        32,
+        64,
+        128,
+        256,
+        512,
+        4096,
+        65536,
+        1048576
+      ]
+    },
+    {
+      "name": "ros2-cyclonedds-iceoryx",
+      "title": "ROS 2 Jazzy, Cyclone DDS over iceoryx shared memory, loaned messages",
+      "node": [
+        "{ros}/ros2_pair_node"
+      ],
+      "args": [
+        "--loan"
+      ],
+      "env": {
+        "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+        "ROS_DOMAIN_ID": "77",
+        "RMW_IMPLEMENTATION": "rmw_cyclonedds_cpp",
+        "CYCLONEDDS_URI": "file://{here}/ros2_pair/config/cyclonedds-iceoryx.xml",
+        "ROS_DISABLE_LOANED_MESSAGES": "0"
+      },
+      "helpers": [
+        {
+          "name": "roudi",
+          "cmd": [
+            "{ros_root}/bin/iox-roudi"
+          ],
+          "ready_s": 2.0
+        }
+      ],
+      "config_files": [
+        "{here}/ros2_pair/config/cyclonedds-iceoryx.xml"
+      ],
+      "needs": [
+        "{ros_root}/lib/librmw_cyclonedds_cpp.so",
+        "{ros_root}/bin/iox-roudi"
+      ],
+      "sizes": [
+        32,
+        256,
+        4096,
+        65536,
+        1048576
+      ],
+      "sizes_why": "one fixed-size message type a size, so that a middleware may lend its samples",
+      "install": "source ROS 2 Jazzy and the ros2_pair workspace, then --var ros=<workspace>/install/ros2_pair/lib/ros2_pair --var ros_root=/opt/ros/jazzy (bench/pairs/README.md, \"ROS 2\")",
+      "notes": "Cyclone DDS's zero-copy path: samples of fixed-size types travel through iceoryx's shared memory and the publisher borrows them from it. It needs iceoryx's daemon, RouDi, which is a helper here: started before the pair and its CPU and memory counted with the system. The messages do not pass through RouDi; it owns the memory pools and the discovery. RouDi's default pools decide how many samples of a size can be out at once: a run that exhausts them shows as send failures or losses, and is a result of the default configuration. A node as ROS 2 nodes are written: a SingleThreadedExecutor and a subscription callback, whose first statement is the harness's reading of the clock. Reliable, keep-last 16, volatile: every message while the reader keeps up, the writer not waiting, which is what hangar's ring read in order means. Discovery happens in the warm-up.",
+      "packages": [
+        "ros-jazzy-rclcpp",
+        "ros-jazzy-rmw-cyclonedds-cpp",
+        "ros-jazzy-cyclonedds",
+        "ros-jazzy-iceoryx-posh"
+      ],
+      "graph": [
+        "{ros}/ros2_graph_node"
+      ],
+      "graph_sizes": [
+        16,
+        32,
+        64,
+        128,
+        256,
+        512,
+        4096,
+        65536,
+        1048576
+      ]
+    },
+    {
+      "name": "ros2-zenoh",
+      "title": "ROS 2 Jazzy, Zenoh (rmw_zenoh) as installed",
+      "node": [
+        "{ros}/ros2_pair_node"
+      ],
+      "env": {
+        "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+        "ROS_DOMAIN_ID": "77",
+        "RMW_IMPLEMENTATION": "rmw_zenoh_cpp"
+      },
+      "helpers": [
+        {
+          "name": "zenohd",
+          "cmd": [
+            "{ros_root}/lib/rmw_zenoh_cpp/rmw_zenohd"
+          ],
+          "ready_s": 3.0
+        }
+      ],
+      "needs": [
+        "{ros_root}/lib/librmw_zenoh_cpp.so"
+      ],
+      "sizes": [
+        32,
+        256,
+        4096,
+        65536,
+        1048576
+      ],
+      "sizes_why": "one fixed-size message type a size, so that a middleware may lend its samples",
+      "install": "source ROS 2 Jazzy and the ros2_pair workspace, then --var ros=<workspace>/install/ros2_pair/lib/ros2_pair --var ros_root=/opt/ros/jazzy (bench/pairs/README.md, \"ROS 2\")",
+      "notes": "Not DDS. Its router (rmw_zenohd) is a helper here, started before the pair and counted with the system; it is for discovery, and the messages then go from peer to peer over TCP on the loopback. A node as ROS 2 nodes are written: a SingleThreadedExecutor and a subscription callback, whose first statement is the harness's reading of the clock. Reliable, keep-last 16, volatile: every message while the reader keeps up, the writer not waiting, which is what hangar's ring read in order means. Discovery happens in the warm-up.",
+      "packages": [
+        "ros-jazzy-rclcpp",
+        "ros-jazzy-rmw-zenoh-cpp",
+        "ros-jazzy-zenoh-cpp-vendor"
+      ],
+      "graph": [
+        "{ros}/ros2_graph_node"
+      ],
+      "graph_sizes": [
+        16,
+        32,
+        64,
+        128,
+        256,
+        512,
+        4096,
+        65536,
+        1048576
+      ]
+    },
+    {
+      "name": "ros2-zenoh-shm",
+      "title": "ROS 2 Jazzy, Zenoh (rmw_zenoh) with its shared-memory transport",
+      "node": [
+        "{ros}/ros2_pair_node"
+      ],
+      "env": {
+        "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+        "ROS_DOMAIN_ID": "77",
+        "RMW_IMPLEMENTATION": "rmw_zenoh_cpp",
+        "ZENOH_CONFIG_OVERRIDE": "transport/shared_memory/enabled=true"
+      },
+      "helpers": [
+        {
+          "name": "zenohd",
+          "cmd": [
+            "{ros_root}/lib/rmw_zenoh_cpp/rmw_zenohd"
+          ],
+          "ready_s": 3.0
+        }
+      ],
+      "needs": [
+        "{ros_root}/lib/librmw_zenoh_cpp.so"
+      ],
+      "sizes": [
+        32,
+        256,
+        4096,
+        65536,
+        1048576
+      ],
+      "sizes_why": "one fixed-size message type a size, so that a middleware may lend its samples",
+      "install": "source ROS 2 Jazzy and the ros2_pair workspace, then --var ros=<workspace>/install/ros2_pair/lib/ros2_pair --var ros_root=/opt/ros/jazzy (bench/pairs/README.md, \"ROS 2\")",
+      "notes": "The same with Zenoh's shared-memory transport switched on (ZENOH_CONFIG_OVERRIDE), which its documentation gives for large messages on one host; Zenoh applies it above a size threshold of its own. The router is a helper, counted. A node as ROS 2 nodes are written: a SingleThreadedExecutor and a subscription callback, whose first statement is the harness's reading of the clock. Reliable, keep-last 16, volatile: every message while the reader keeps up, the writer not waiting, which is what hangar's ring read in order means. Discovery happens in the warm-up.",
+      "packages": [
+        "ros-jazzy-rclcpp",
+        "ros-jazzy-rmw-zenoh-cpp",
+        "ros-jazzy-zenoh-cpp-vendor"
+      ],
+      "graph": [
+        "{ros}/ros2_graph_node"
+      ],
+      "graph_sizes": [
+        16,
+        32,
+        64,
+        128,
+        256,
+        512,
+        4096,
+        65536,
+        1048576
+      ]
+    },
+    {
+      "name": "iceoryx2",
+      "title": "iceoryx2, loaned samples in shared memory, the subscriber woken by its event service",
+      "node": [
+        "{base}/iceoryx2_pair"
+      ],
+      "install": "tools/baselines.sh builds it (iceoryx2's C binding, a static library): --var base=<the baselines' bin directory>",
+      "notes": "The system nearest hangar in kind: no daemon, no copy (the message is built in a sample borrowed from shared memory and read where it lies), a subscriber buffer of 16 with safe overflow, so the publisher never waits and a reader that far behind loses the oldest: hangar's contract (iceoryx2's default buffer is 2; 16 is set here to match the ring). iceoryx2's publish-subscribe does not wake a reader, so this entry pairs it with an event service as iceoryx2's own examples do: the publisher notifies after each send (inside the sample) and the subscriber sleeps in its listener. Like for like with hangar's hg_wait. The loan is taken before the clock is read, as hangar-inplace's is.",
+      "graph": [
+        "{base}/iceoryx2_graph"
+      ]
+    },
+    {
+      "name": "iceoryx2-poll",
+      "title": "iceoryx2, the subscriber asking in a loop that never sleeps",
+      "node": [
+        "{base}/iceoryx2_pair"
+      ],
+      "args": [
+        "--poll"
+      ],
+      "install": "tools/baselines.sh builds it (iceoryx2's C binding, a static library): --var base=<the baselines' bin directory>",
+      "notes": "iceoryx2's best latency and NOT like for like: no event is sent, and the subscriber asks for a sample again and again without sleeping, which takes a whole core whether or not anything is published (the cost table shows it). On a four-core vehicle computer with a thermal limit that is one core in four for one subscription. Beside the woken entry it shows what waking costs. With several subscribers each spins on its own, and they share the subscriber CPUs.",
+      "graph_why": "a polling module spins a core for the whole run: eight modules would want eight cores of a computer that has four, and the row would measure that shortage, not iceoryx2"
+    },
+    {
+      "name": "lcm",
+      "title": "LCM 1.5.3, UDP multicast on the loopback, as it comes",
+      "node": [
+        "{base}/lcm_pair"
+      ],
+      "graph": [
+        "{base}/lcm_graph"
+      ],
+      "install": "tools/baselines.sh builds it (LCM's library from its pinned source, in a container): --var base=<the baselines' bin directory>",
+      "notes": "LCM: no broker, no discovery; every message is a UDP multicast datagram on the loopback (ttl 0) to a group every process of the system has joined, and a process drops in user space what it has not subscribed to. Serialisation is not in the row (bytes are published as they are; lcm-gen's types are not used). LCM reads its socket in a thread of its own and wakes the handling thread through a pipe: two wake-ups a message, in the sample. UDP: a datagram the kernel has no room for is lost, and nothing is sent again. Above 65499 bytes a message is split into datagrams of 65487 bytes and is lost if any one of them is: a megabyte is 17. The queue of a subscription holds 16 (LCM's default is 30). AS IT COMES: the kernel's default receive buffer (net.core.rmem_default, 212992 bytes on Ubuntu), which holds three of a megabyte's seventeen datagrams. The 1 MB cells lose a large share of their messages with it, and that is the result of the default, recorded as such."
+    },
+    {
+      "name": "lcm-rcvbuf",
+      "title": "LCM 1.5.3 with the 2 MB receive buffer its documentation asks for",
+      "node": [
+        "{base}/lcm_pair"
+      ],
+      "graph": [
+        "{base}/lcm_graph"
+      ],
+      "args": [
+        "--recv-buf",
+        "2097152"
+      ],
+      "install": "tools/baselines.sh builds it (LCM's library from its pinned source, in a container): --var base=<the baselines' bin directory>",
+      "notes": "LCM: no broker, no discovery; every message is a UDP multicast datagram on the loopback (ttl 0) to a group every process of the system has joined, and a process drops in user space what it has not subscribed to. Serialisation is not in the row (bytes are published as they are; lcm-gen's types are not used). LCM reads its socket in a thread of its own and wakes the handling thread through a pipe: two wake-ups a message, in the sample. UDP: a datagram the kernel has no room for is lost, and nothing is sent again. Above 65499 bytes a message is split into datagrams of 65487 bytes and is lost if any one of them is: a megabyte is 17. The queue of a subscription holds 16 (LCM's default is 30). AS ITS DOCUMENTATION SAYS for large messages (\"Kernel UDP receive buffer sizing\"): a receive buffer of 2097152 bytes. The process asks for it; the kernel grants at most net.core.rmem_max, which is 212992 on a stock Ubuntu, and raising that is root's (sysctl -w net.core.rmem_max=2097152). Where it was not raised this entry is the same as `lcm`, and the run's environment record says what the limit was."
+    },
+    {
+      "name": "moos",
+      "title": "MOOS (core-moos v10.4.0), V10 asynchronous comms, through a MOOSDB",
+      "node": [
+        "{base}/moos_pair"
+      ],
+      "graph": [
+        "{base}/moos_graph"
+      ],
+      "args": [
+        "--port",
+        "9123"
+      ],
+      "helpers": [
+        {
+          "name": "moosdb",
+          "cmd": [
+            "{base}/MOOSDB",
+            "--moos_port=9123",
+            "--moos_suicide_disable",
+            "--moos_no_colour"
+          ],
+          "ready_s": 1.5
+        }
+      ],
+      "install": "tools/baselines.sh --with-moos builds it (core-moos from its pinned source, in a container): --var base=<the baselines' bin directory>",
+      "notes": "A BROKER, and the only one here: every process is a client of one database, MOOSDB, over TCP on the loopback, and a message goes from its publisher to the database and from the database to each subscriber: two hops and the database's work between them, by design. The MOOSDB is a helper: started before the pair or the graph, and its CPU and memory counted with the system; every message passes through it. The clients are V10's asynchronous ones (MOOSAsyncCommClient), which send a notify at once and are pushed their mail; the older client, which exchanges with the database at a fixed rate, would read as that rate and is not run. A subscriber takes its messages through an active queue, whose callback runs in a thread of the client's: its first statement reads the clock, and the message is then handed to the thread the harness waits in. Binary notifies, as they are. TCP: nothing is dropped; what a slow reader has not taken waits for it."
+    }
+  ]
+}

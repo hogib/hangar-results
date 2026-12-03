@@ -1,0 +1,1 @@
+{"system": "hangar", "module": "hangard", "failed": false, "cpu_s": 0.003261, "ctxsw": [76, 0], "pubs": [{"topic": "hangar.vehicle.system", "size": 128, "rate": 1, "sent": 6, "send_failed": 0, "measured": 3}, {"topic": "hangar.vehicle.modules", "size": 256, "rate": 1, "sent": 6, "send_failed": 0, "measured": 3}], "subs": []}
